@@ -1,6 +1,6 @@
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #fff5f8;
+    background: #be1a4b;
     color: #333;
     margin: 0;
     padding: 15px;
@@ -9,13 +9,13 @@ body {
 .box {
     max-width: 600px;
     margin: 0 auto;
-    background: #c22929;
+    background: #fff;
     padding: 20px;
     border-radius: 15px;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
 }
 
-h1, h2 { color: #d63384; text-align: center; }
+h1, h2 { color: #d63385; text-align: center; }
 h3 { color: #b8256e; margin: 12px 0 6px; }
 
 .about {
