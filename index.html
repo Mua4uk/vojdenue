@@ -1,91 +1,68 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Наращивание ресниц | Запись онлайн</title>
-    <link rel="stylesheet" href="style.css?v=7">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Расход топлива</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="box">
-    <h1>Студия взгляда</h1>
-    <div class="about" id="about"></div>
+  <div class="app">
+    <div class="toolbar">
+      <div class="group">
+        <button id="prevBtn" type="button">←</button>
+        <h1 id="title"></h1>
+        <button id="nextBtn" type="button">→</button>
+      </div>
 
-    <div class="head">
-        <h2 id="secret">Цены на услуги</h2>
-        <button type="button" class="pill" id="b-works">Фото работ</button>
-    </div>
-    <div id="works" style="display:none">
-        <div class="folders" id="folders"></div>
-        <div class="gallery" id="gal"></div>
-    </div>
-    <div id="prices"></div>
-
-    <h2>Свободные окошки</h2>
-    <div class="slots" id="slots"></div>
-
-    <div class="panel" id="modal">
-        <h3>Запись: <span id="slot-lbl"></span></h3>
-        <select id="c-srv"></select>
-        <input id="c-name" placeholder="Ваше имя">
-        <input id="c-phone" type="tel" placeholder="Телефон">
-        <button type="button" id="b-book">Записаться</button>
-        <button type="button" class="gray" id="b-cancel">Отмена</button>
+      <div class="group">
+        <button type="button" data-view="year">Год</button>
+        <button type="button" data-view="month" class="active">Месяц</button>
+        <button type="button" data-view="week">Неделя</button>
+      </div>
     </div>
 
-    <hr>
-    <h2>Отзывы</h2>
-    <div id="revs"></div>
-    <input id="r-name" placeholder="Ваше имя *">
-    <textarea id="r-text" rows="3" placeholder="Ваш отзыв..."></textarea>
-    <button type="button" id="b-rev">Опубликовать отзыв</button>
+    <p class="summary" id="summary"></p>
+    <p class="hint">ПК: обведите рамкой. Телефон: листайте как обычно; зажмите день на 0,3 с и ведите для рамки. Тап добавляет или убирает день.</p>
 
-    <div class="panel" id="admin">
-        <h2>Панель мастера</h2>
-        <h3>1. Мастер и адрес</h3>
-        <input id="e-master" placeholder="Мастер">
-        <input id="e-addr" placeholder="Где проходит услуга">
-        <input id="e-phone" placeholder="Телефон / Max">
-        <button type="button" id="b-info">Сохранить</button>
-
-        <hr><h3>2. Цены</h3>
-        <div id="a-prices"></div>
-        <div class="row2">
-            <input id="n-srv" placeholder="Услуга">
-            <input id="n-prc" placeholder="Цена">
-        </div>
-        <button type="button" id="b-price">+ Добавить услугу</button>
-
-        <hr><h3>3. Расписание</h3>
-        <div class="row2">
-            <input id="n-date" type="date">
-            <input id="n-time" type="time">
-        </div>
-        <button type="button" id="b-slot">+ Добавить окошко</button>
-        <div id="a-slots"></div>
-
-        <hr><h3>4. Отзывы</h3>
-        <div id="a-revs"></div>
-
-        <hr><h3>5. Фото работ</h3>
-        <select id="n-folder"></select>
-        <input id="n-file" type="file" accept="image/*">
-        <input id="n-cap" placeholder="Подпись">
-        <button type="button" id="b-photo">+ Добавить фото</button>
-        <div id="a-photos"></div>
-
-        <button type="button" class="dark" id="b-exit">Выйти</button>
+    <div class="selection-bar" id="selectionBar" hidden>
+      <span id="selectionCount"></span>
+      <div class="group">
+        <button type="button" id="openModalBtn">Указать поездку</button>
+        <button type="button" id="unselectBtn">Снять выделение</button>
+      </div>
     </div>
-</div>
 
-<div class="lb" id="lb">
-    <button type="button" class="lb-x" id="lb-x">×</button>
-    <button type="button" class="lb-nav lb-p" id="lb-p">‹</button>
-    <img id="lb-img" alt="">
-    <button type="button" class="lb-nav lb-n" id="lb-n">›</button>
-    <div class="lb-cap" id="lb-cap"></div>
-</div>
+    <div id="calendar"></div>
+  </div>
 
-<script src="script.js?v=7"></script>
+  <div class="marquee" id="marquee" hidden></div>
+
+  <dialog id="fuelModal">
+    <form id="fuelForm">
+      <h2>Поездка и расход топлива</h2>
+      <p id="selectedInfo"></p>
+      <label>
+        Машина
+        <input type="text" id="carInput" list="carSuggestions" placeholder="Например: Kia Rio или Газель">
+        <datalist id="carSuggestions"></datalist>
+      </label>
+      <label>
+        Расстояние за день (км)
+        <input type="number" id="distanceInput" placeholder="Например: 120" min="0" step="any" required>
+      </label>
+      <label>
+        Средний расход (л / 100 км)
+        <input type="number" id="consumptionInput" placeholder="Например: 8.5" min="0" step="any" required>
+      </label>
+      <div class="actions">
+        <button type="submit" class="active">Сохранить</button>
+        <button type="button" id="clearBtn">Очистить дни</button>
+        <button type="button" id="cancelBtn">Отмена</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="script.js"></script>
 </body>
 </html>
