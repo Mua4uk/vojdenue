@@ -1,11 +1,11 @@
-const KEY = "fuel_trips_v2", DEF_KEY = "fuel_defaults_v2";
+const KEY = "fuel_trips_v2", DEF_KEY = "fuel_defaults_v3";
 const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const MO = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 
 let trips = {};
 try { trips = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
 
-let defaults = { car: "", cons: "" };
+let defaults = { car: "", f1: "АИ-95", c1: "", f2: "", c2: "" };
 try { defaults = Object.assign(defaults, JSON.parse(localStorage.getItem(DEF_KEY) || "{}")); } catch {}
 
 let view = "month", cur = new Date(), sel = new Set(), drag = null;
@@ -25,6 +25,38 @@ const save = () => {
   } catch {}
 };
 
+function parseTrip(tr) {
+  if (!tr) return null;
+  if (Array.isArray(tr.fuels)) {
+    const items = tr.fuels
+      .map((f) => {
+        const dist = Math.max(0, Number(f.dist) || 0);
+        const cons = Math.max(0, Number(f.cons) || 0);
+        return {
+          type: (f.type || "").trim(),
+          dist,
+          cons,
+          liters: calcLiters(dist, cons)
+        };
+      })
+      .filter((f) => f.dist > 0 && f.cons > 0);
+    if (!items.length) return null;
+    const dist = items.reduce((a, b) => a + b.dist, 0);
+    const liters = items.reduce((a, b) => a + b.liters, 0);
+    return { car: (tr.car || "").trim(), items, dist, liters };
+  }
+  const dist = Math.max(0, Number(tr.dist) || 0);
+  const cons = Math.max(0, Number(tr.cons) || 0);
+  if (!dist || !cons) return null;
+  const liters = calcLiters(dist, cons);
+  return {
+    car: (tr.car || "").trim(),
+    items: [{ type: "", dist, cons, liters }],
+    dist,
+    liters
+  };
+}
+
 function updateCarSuggestions() {
   const list = $("carSuggestions");
   list.innerHTML = "";
@@ -38,17 +70,30 @@ function updateCarSuggestions() {
 
 function sum(keys, ov) {
   let days = 0, dist = 0, liters = 0;
+  const byType = new Map();
+
   for (const k of keys) {
-    const tr = ov || trips[k];
+    const tr = ov ? parseTrip(ov) : parseTrip(trips[k]);
     if (!tr) continue;
-    const d = Math.max(0, Number(tr.dist) || 0);
-    const l = calcLiters(d, tr.cons);
-    if (!d && !l) continue;
     days++;
-    dist += d;
-    liters += l;
+    dist += tr.dist;
+    liters += tr.liters;
+
+    for (const item of tr.items) {
+      const label = item.type || "Топливо";
+      const prev = byType.get(label) || { dist: 0, liters: 0 };
+      prev.dist += item.dist;
+      prev.liters += item.liters;
+      byType.set(label, prev);
+    }
   }
-  return { days, dist, liters };
+  return { days, dist, liters, byType };
+}
+
+function formatByType(byType) {
+  return [...byType.entries()]
+    .map(([name, val]) => `${name}: ${fN(val.liters)} л (${fN(val.dist)} км)`)
+    .join(" · ");
 }
 
 function syncSel() {
@@ -59,38 +104,61 @@ function syncSel() {
   $("selectionCount").textContent = "Выбрано дней: " + sel.size + (t.dist ? " · Записано: " + fN(t.dist) + " км · " + fN(t.liters) + " л" : "");
 }
 
+function getFormFuels() {
+  const fuels = [];
+  const d1 = Math.max(0, Number($("distance1").value) || 0);
+  const c1 = Math.max(0, Number($("consumption1").value) || 0);
+  if (d1 > 0 && c1 > 0) {
+    fuels.push({ type: $("fuelType1").value.trim(), dist: d1, cons: c1 });
+  }
+  const d2 = Math.max(0, Number($("distance2").value) || 0);
+  const c2 = Math.max(0, Number($("consumption2").value) || 0);
+  if (d2 > 0 && c2 > 0) {
+    fuels.push({ type: $("fuelType2").value.trim(), dist: d2, cons: c2 });
+  }
+  return fuels;
+}
+
 function preview() {
   if (!sel.size) return;
   const list = [...sel].sort();
   const head = list.length === 1 ? "День: " + list[0] : "Дней: " + list.length + " (" + list[0] + " — " + list[list.length - 1] + ")";
-  const dist = Math.max(0, Number($("distanceInput").value) || 0);
-  const cons = Math.max(0, Number($("consumptionInput").value) || 0);
-  const t = dist > 0 && cons > 0 ? sum(list, { dist, cons }) : null;
-  $("selectedInfo").textContent = t ? head + " · Будет: " + fN(t.dist) + " км · " + fN(t.liters) + " л" : head;
+  const fuels = getFormFuels();
+  const t = fuels.length ? sum(list, { fuels }) : null;
+  if (!t) {
+    $("selectedInfo").textContent = head;
+    return;
+  }
+  const breakdown = t.byType.size > 1 ? " [" + formatByType(t.byType) + "]" : "";
+  $("selectedInfo").textContent = head + " · Будет: " + fN(t.dist) + " км · " + fN(t.liters) + " л" + breakdown;
 }
 
 function cell(d) {
-  const k = toK(d), tr = trips[k];
+  const k = toK(d), tr = parseTrip(trips[k]);
   const c = el("div", "day" + (wknd(d) ? " weekend" : "") + (tr ? " filled" : "") + (sel.has(k) ? " selected" : ""));
   c.dataset.date = k;
   c.append(el("strong", "", view === "week" ? WD[mon(d)] + ", " + d.getDate() : String(d.getDate())));
   const m = el("div", "day-meta");
   if (tr) {
-    const l = calcLiters(tr.dist, tr.cons);
     if (tr.car) {
       const badge = el("span", "car-badge", tr.car);
       badge.title = tr.car;
       m.append(badge);
     }
-    m.append(
-      el("span", "liters", fN(l) + " л"),
-      el("span", "distance", fN(tr.dist) + " км")
-    );
+    tr.items.forEach((item) => {
+      const row = el("div", "fuel-row");
+      const label = item.type || "Топливо";
+      row.title = `${label}: ${fN(item.liters)} л · ${fN(item.dist)} км`;
+      if (item.type) {
+        row.append(el("span", "fuel-row-name", item.type));
+      }
+      row.append(el("span", "fuel-row-val", `${fN(item.liters)} л · ${fN(item.dist)} км`));
+      m.append(row);
+    });
   }
   c.append(m);
   return c;
 }
-
 function box(x, y) {
   const l = Math.min(drag.x, x), t = Math.min(drag.y, y), r = Math.max(drag.x, x), b = Math.max(drag.y, y), mq = $("marquee");
   mq.hidden = false;
@@ -175,14 +243,33 @@ window.addEventListener("pointerup", (e) => {
 });
 
 window.addEventListener("pointercancel", stop);
+
 function openM() {
   if (!sel.size) return;
   updateCarSuggestions();
   const first = [...sel].sort()[0], m = $("fuelModal");
-  const existing = trips[first];
-  $("carInput").value = existing ? (existing.car || "") : (defaults.car || "");
-  $("distanceInput").value = existing ? existing.dist : "";
-  $("consumptionInput").value = existing ? existing.cons : (defaults.cons || "");
+  const existing = parseTrip(trips[first]);
+
+  if (existing) {
+    $("carInput").value = existing.car;
+    $("fuelType1").value = existing.items[0] ? existing.items[0].type : "";
+    $("distance1").value = existing.items[0] ? existing.items[0].dist : "";
+    $("consumption1").value = existing.items[0] ? existing.items[0].cons : "";
+
+    $("fuelType2").value = existing.items[1] ? existing.items[1].type : "";
+    $("distance2").value = existing.items[1] ? existing.items[1].dist : "";
+    $("consumption2").value = existing.items[1] ? existing.items[1].cons : "";
+  } else {
+    $("carInput").value = defaults.car || "";
+    $("fuelType1").value = defaults.f1 || "";
+    $("distance1").value = "";
+    $("consumption1").value = defaults.c1 || "";
+
+    $("fuelType2").value = defaults.f2 || "";
+    $("distance2").value = "";
+    $("consumption2").value = defaults.c2 || "";
+  }
+
   preview();
   m.showModal ? m.showModal() : m.setAttribute("open", "");
 }
@@ -232,15 +319,25 @@ function render() {
       for (let d = 1; d <= new Date(y, i + 1, 0).getDate(); d++) {
         const k = toK(new Date(y, i, d));
         keys.push(k);
-        mini.append(el("div", trips[k] ? "mini-day filled" : "mini-day", String(d)));
+        mini.append(el("div", parseTrip(trips[k]) ? "mini-day filled" : "mini-day", String(d)));
       }
       b.append(mini);
       wrap.append(b);
     }
     $("calendar").replaceChildren(wrap);
   }
+
   const t = sum(keys);
-  $("summary").textContent = "Дней: " + t.days + " · Пробег: " + fN(t.dist) + " км · Потрачено: " + fN(t.liters) + " л";
+  $("summary").textContent = "Дней: " + t.days + " · Пробег: " + fN(t.dist) + " км · Всего потрачено: " + fN(t.liters) + " л";
+
+  const breakdownEl = $("fuelBreakdown");
+  if (t.byType.size > 0) {
+    breakdownEl.textContent = "По видам топлива: " + formatByType(t.byType);
+    breakdownEl.hidden = false;
+  } else {
+    breakdownEl.hidden = true;
+  }
+
   syncSel();
 }
 
@@ -261,8 +358,11 @@ document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("clic
 $("prevBtn").addEventListener("click", () => step(-1));
 $("nextBtn").addEventListener("click", () => step(1));
 $("openModalBtn").addEventListener("click", openM);
-$("distanceInput").addEventListener("input", preview);
-$("consumptionInput").addEventListener("input", preview);
+
+["fuelType1", "distance1", "consumption1", "fuelType2", "distance2", "consumption2"].forEach((id) => {
+  $(id).addEventListener("input", preview);
+});
+
 $("unselectBtn").addEventListener("click", () => { sel.clear(); syncSel(); });
 $("cancelBtn").addEventListener("click", closeM);
 
@@ -277,11 +377,21 @@ $("clearBtn").addEventListener("click", () => {
 $("fuelForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const car = $("carInput").value.trim();
-  const dist = Math.max(0, Number($("distanceInput").value) || 0);
-  const cons = Math.max(0, Number($("consumptionInput").value) || 0);
-  if (!dist || !cons) return alert("Укажите расстояние и средний расход больше 0.");
-  sel.forEach((k) => { trips[k] = { car, dist, cons }; });
-  defaults = { car, cons: String(cons) };
+  const fuels = getFormFuels();
+  if (!fuels.length) return alert("Укажите расстояние и расход хотя бы для первого топлива.");
+
+  sel.forEach((k) => {
+    trips[k] = { car, fuels };
+  });
+
+  defaults = {
+    car,
+    f1: fuels[0].type,
+    c1: String(fuels[0].cons),
+    f2: fuels[1] ? fuels[1].type : defaults.f2,
+    c2: fuels[1] ? String(fuels[1].cons) : defaults.c2
+  };
+
   save();
   sel.clear();
   closeM();
